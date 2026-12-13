@@ -2,6 +2,16 @@
 
 All notable changes to Starter Pack are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- Starter pack items now always go through `addItem` and only the leftovers it returns are
+  dropped, so items fill partial stacks instead of dropping whenever no slot is empty, and
+  partial leftovers are no longer lost.
+- Removed the in-memory received-player cache that kept every historical UUID; the player's
+  persistent data is the single source of truth.
+
 ## 1.1.2 - 2026-07-20
 
 ### Fixed

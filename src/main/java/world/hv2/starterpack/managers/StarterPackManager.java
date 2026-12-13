@@ -15,9 +15,7 @@ import world.hv2.starterpack.StarterPackPlugin;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.Map;
 
 /**
  * Manages starter pack distribution and player tracking
@@ -25,12 +23,10 @@ import java.util.Set;
 public class StarterPackManager {
     
     private final StarterPackPlugin plugin;
-    private final Set<UUID> playersReceived;
     private final NamespacedKey starterPackKey;
     
     public StarterPackManager(StarterPackPlugin plugin) {
         this.plugin = plugin;
-        this.playersReceived = new HashSet<>();
         this.starterPackKey = new NamespacedKey(plugin, "received_starter_pack");
     }
     
@@ -38,25 +34,14 @@ public class StarterPackManager {
      * Check if a player has already received their starter pack
      */
     public boolean hasReceivedStarterPack(Player player) {
-        // Check in-memory cache first
-        if (playersReceived.contains(player.getUniqueId())) {
-            return true;
-        }
-        
-        // Check persistent data
-        if (player.getPersistentDataContainer().has(starterPackKey, PersistentDataType.BYTE)) {
-            playersReceived.add(player.getUniqueId());
-            return true;
-        }
-        
-        return false;
+        // Persistent data is the source of truth (no in-memory cache to grow or go stale)
+        return player.getPersistentDataContainer().has(starterPackKey, PersistentDataType.BYTE);
     }
     
     /**
      * Mark a player as having received their starter pack
      */
     public void markPlayerAsReceived(Player player) {
-        playersReceived.add(player.getUniqueId());
         player.getPersistentDataContainer().set(starterPackKey, PersistentDataType.BYTE, (byte) 1);
     }
      /**
@@ -88,12 +73,7 @@ public class StarterPackManager {
             // Give items to player
             for (ItemStack item : items) {
                 if (item != null) {
-                    // Try to add to inventory, drop if full
-                    if (player.getInventory().firstEmpty() != -1) {
-                        player.getInventory().addItem(item);
-                    } else {
-                        player.getWorld().dropItem(player.getLocation(), item);
-                    }
+                                        addToInventoryOrDrop(player, item);
                 }
             }
             
@@ -337,14 +317,25 @@ public class StarterPackManager {
     }
     
     /**
-     * Add item to inventory or drop it if inventory is full
+     * Add item to inventory (filling partial stacks) and drop exactly what did not fit
      */
     private void addToInventoryOrDrop(Player player, ItemStack item) {
-        if (player.getInventory().firstEmpty() != -1) {
-            player.getInventory().addItem(item);
-        } else {
-            player.getWorld().dropItem(player.getLocation(), item);
+        Map<Integer, ItemStack> leftovers = player.getInventory().addItem(item);
+        dropLeftovers(leftovers, left -> player.getWorld().dropItem(player.getLocation(), left));
+    }
+
+    /**
+     * Hand every leftover returned by {@code addItem} to the dropper.
+     */
+    static <T> int dropLeftovers(Map<Integer, T> leftovers, java.util.function.Consumer<T> dropper) {
+        int dropped = 0;
+        for (T left : leftovers.values()) {
+            if (left != null) {
+                dropper.accept(left);
+                dropped++;
+            }
         }
+        return dropped;
     }
 
     /**
@@ -494,11 +485,7 @@ public class StarterPackManager {
             // Give items to player
             for (ItemStack item : items) {
                 if (item != null) {
-                    if (player.getInventory().firstEmpty() != -1) {
-                        player.getInventory().addItem(item);
-                    } else {
-                        player.getWorld().dropItem(player.getLocation(), item);
-                    }
+                    addToInventoryOrDrop(player, item);
                 }
             }
             
@@ -516,9 +503,6 @@ public class StarterPackManager {
      */
     public boolean resetPlayerStarterPack(Player player) {
         try {
-            // Remove from in-memory cache
-            playersReceived.remove(player.getUniqueId());
-            
             // Remove from persistent data
             player.getPersistentDataContainer().remove(starterPackKey);
             
@@ -537,9 +521,6 @@ public class StarterPackManager {
         int resetCount = 0;
         
         try {
-            // Clear in-memory cache
-            playersReceived.clear();
-            
             // Reset all online players
             for (Player player : plugin.getServer().getOnlinePlayers()) {
                 if (player.getPersistentDataContainer().has(starterPackKey, PersistentDataType.BYTE)) {
