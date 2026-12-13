@@ -1,7 +1,7 @@
 name: StarterPack
 version: '${project.version}'
 main: world.hv2.starterpack.StarterPackPlugin
-api-version: '1.21'
+api-version: '26.3'
 load: STARTUP
 author: Carmelo Santana
 description: A lightweight plugin that gives first-time players a configurable starter inventory
